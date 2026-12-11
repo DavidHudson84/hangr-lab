@@ -467,8 +467,6 @@ async function testView(id) {
     location.hash = '#/test/' + data;
   };
   $$('[data-ph]').forEach(fg => fg.onclick = () => { $$('[data-ph]').forEach(x => x.classList.remove('sel')); fg.classList.add('sel'); openTool(fg.dataset.ph); });
-  if (t.measured?.photo_id && urls[t.measured.photo_id]) openTool(t.measured.photo_id, t.measured.boxes);
-  else if (pair.length) { $(`[data-ph="${pair[pair.length - 1].id}"]`)?.classList.add('sel'); openTool(pair[pair.length - 1].id); }
 
   // box-drawing tool: boxes are stored as fractions of the image so they survive any screen size
   let cur = 'control', boxes = {}, img = null, photoId = null;
@@ -490,6 +488,10 @@ async function testView(id) {
   cv.onpointerdown = e => { if (locked) return; start = pos(e); cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = e => { if (!start) return; const p = pos(e); boxes[cur] = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) }; draw(); };
   cv.onpointerup = () => { start = null; };
+  // Open the saved or latest side-by-side photo only now: openTool uses the tool's state above, and
+  // calling it earlier stopped the whole screen for any test that already had that photo.
+  if (t.measured?.photo_id && urls[t.measured.photo_id]) openTool(t.measured.photo_id, t.measured.boxes);
+  else if (pair.length) { $(`[data-ph="${pair[pair.length - 1].id}"]`)?.classList.add('sel'); openTool(pair[pair.length - 1].id); }
   $('#mgo').onclick = async () => {
     if (!boxes.control || !boxes.tested) return fail('Mark a box on the control half and on the cleaned half first.');
     cx.drawImage(img, 0, 0); // measure on the clean image, not the outlines
