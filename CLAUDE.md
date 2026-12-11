@@ -36,3 +36,5 @@ emails or prices here.
   at the bottom of `app.js` and change only when David approves wording (AIOS `plans/2026-12-11-common-answer-dropdowns.md`).
   The lab's own answers are `lab_settings.quick_picks` (`{ list: [text] }`), added and removed by admins from the drop-down;
   machine and laboratory also offer what this lab typed on earlier tests. The Consultant has the same lists for its forms.
+
+**Training guides** (11 Dec 2026, drafts until David reads them): `lab-tester`, `lab-admin`, `lab-brand` in Ops Training and TrainingDay; sources in AIOS `outputs/hangr-guides/<slug>/`. When a Lab screen changes, update the guide that shows it and re-publish (`scripts.hangr_ops.training_publish`).
