@@ -23,3 +23,10 @@ emails or prices here.
 - Edge Functions: `lab-users` (list, invite, resend, remove) and `lab-ai` (vision second opinion; needs the secret
   `ANTHROPIC_API_KEY`, optional `LAB_AI_MODEL`). Sources in `supabase/functions/`.
 - Every report carries the disclaimer from `lab_settings`: a professional cleaning trial, not a NATA-accredited test.
+- Claim tests (lab_0003, 11 Dec 2026): Hangr Consultant businesses send a disputed garment from a claim through
+  `consultant.lab_claim_send` (owner/admin/manager only), which makes a `lab_batches` row with `kind = 'claim'`,
+  `claim_id`, `claim_detail` and `consultant_business`, and a `lab_clients` row linked by `consultant_business`.
+  Consultant logins get no `lab_members` row; they read their results only through `consultant.lab_claim_status`.
+  Claim tests carry `likely_cause` (manufacturer, cleaning, customer, unclear) and `cause_reason`, both required to
+  approve. First approval adds the fee from `lab_settings.claim_fee_ex_gst` (default $95 ex GST) to `lab_charges`
+  as owed; Clients shows the list. Nothing is invoiced from here (waits for Hangr's own company and Xero).

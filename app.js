@@ -22,6 +22,7 @@ const chip = (t, k = '') => `<span class="chip ${k}">${esc(t)}</span>`;
 const STAT = { submitted: ['Sent in', 'brass'], received: ['Received', ''], testing: ['Testing', 'warn'], review: ['To review', 'warn'], approved: ['Report ready', 'ok'],
   reported: ['Reported', 'ok'], closed: ['Closed', ''], draft: ['Draft', 'warn'], tested: ['Tested', 'warn'], reviewed: ['Reviewed', 'brass'], superseded: ['Replaced', ''] };
 const stat = s => chip(...(STAT[s] || [s, '']));
+const CAUSE = { manufacturer: 'Manufacturer: fabric, make or care label', cleaning: 'Cleaning process', customer: 'Customer: wear, stain or treatment before cleaning', unclear: 'Can\'t tell from testing' };
 const SOLV = { P: 'Perchloroethylene (P)', F: 'Hydrocarbon (F)', W: 'Wet Clean (W)' };
 const PROC = ['F-normal', 'F-mild', 'P-normal', 'P-mild', 'W-normal', 'W-mild'];
 const procTxt = p => { const [s, m] = p.split('-'); return `${SOLV[s] || s}, ${m}`; };
@@ -245,6 +246,7 @@ async function batchView(id) {
     <select id="bst" class="btn ghost">${['submitted', 'received', 'testing', 'reported', 'closed'].map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${STAT[s][0]}</option>`).join('')}</select>` : '';
   app.innerHTML = head(`${b.ref}${b.season ? ' · ' + b.season : ''}`, isStaff() ? b.lab_clients?.name : `Tested by ${S.lab}`, staffBtns)
     + `<div class="card"><div class="row" style="gap:18px">${stat(b.status)}<span>Sent ${fmtD(b.submitted_at)}</span><span>Received ${b.received_at ? fmtD(b.received_at) : '–'}</span><span>Needed by ${b.due_date ? fmtD(b.due_date) : '–'}</span><span>${samples.length} fabrics</span></div>${b.notes ? `<p>${esc(b.notes)}</p>` : ''}</div>
+    ${b.kind === 'claim' ? claimCard(b.claim_detail || {}) : ''}
     <div class="card"><h2>Fabrics</h2>${samples.length ? `<table><thead><tr><th>Report no.</th><th>Fabric code</th><th>Description</th><th>Colour</th><th>Tests wanted</th><th>Status</th><th>Reports</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="note">No fabrics yet.</p>'}</div>
     ${editable ? `<div class="card"><h2>Add a fabric</h2><form id="af"><div class="fgrid">${FAB_COLS.map(([k, l]) => `<div><label>${l}</label><input name="${k}" ${k === 'fabric_code' ? 'required' : ''}></div>`).join('')}</div>
       <label class="fl" style="margin-top:10px">Tests wanted</label><div class="row">${PROC.map(p => `<label class="row" style="gap:5px"><input type="checkbox" name="proc" value="${p}" ${p === 'F-normal' ? 'checked' : ''}>${procTxt(p)}</label>`).join('')}</div>
@@ -279,6 +281,13 @@ async function batchView(id) {
     if (!rows.length) return fail('Nothing to add.');
     addRows(rows);
   };
+}
+function claimCard(d) {
+  const row = (l, v) => v ? `<tr><td>${l}</td><td>${esc(v)}</td></tr>` : '';
+  return `<div class="card"><h2>Claim garment <small>sent from Hangr Consultant</small></h2><table><tbody>
+    ${row('Garment', d.garment)}${row('What the customer says', d.fault)}${row('What happened', d.what_happened)}${row('Care label', d.care_label)}${row('Fibre content', d.composition)}${row('Colour', d.colour)}
+    ${row('Customer (first name)', d.customer_first_name)}${row('Return to', d.return_address)}${row('Notes', d.notes)}</tbody></table>
+    <p class="note">Test it as a whole garment against its care label, then fill in the likely cause on the test.</p></div>`;
 }
 async function labelsView(id) {
   const { data: b } = await sb.from('lab_batches').select('*, lab_clients(name)').eq('id', id).single();
@@ -358,7 +367,8 @@ const GRADES = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1];
 async function testView(id) {
   const { data: t, error } = await sb.from('lab_tests').select('*').eq('id', id).single();
   if (error) throw error;
-  const { data: s } = await sb.from('lab_samples').select('*, lab_clients(name), lab_batches(ref)').eq('id', t.sample_id).single();
+  const { data: s } = await sb.from('lab_samples').select('*, lab_clients(name), lab_batches(ref, kind, claim_detail)').eq('id', t.sample_id).single();
+  const claim = s.lab_batches?.kind === 'claim', cd = s.lab_batches?.claim_detail || {};
   const photos = await all(sb.from('lab_photos').select('*').eq('sample_id', t.sample_id).order('created_at'));
   const urls = await photoUrls(photos);
   const locked = ['approved', 'superseded'].includes(t.status), dis = locked ? 'disabled' : '';
@@ -403,6 +413,10 @@ async function testView(id) {
       ${rate('colour_change', 'Colour change (1-5)', G)}${rate('colour_staining', 'Colour staining (1-5)', G)}
       ${rate('surface', 'Surface appearance', PF)}${rate('handle', 'Handle (fabric feel)', PF)}${rate('delamination', 'Delamination', PF)}${rate('embellishment', 'Embellishment stability', PF)}
       <label class="fl" style="margin-top:10px">Visual inspection notes</label><textarea name="visual_notes" ${dis}>${esc(t.visual_notes || '')}</textarea></div>
+    ${claim ? `<div class="card"><h2>Likely cause <small>goes on the claim report and back to the cleaner's claim</small></h2>
+      <p class="note">Cleaner says: ${esc(cd.fault || '')}${cd.what_happened ? '. ' + esc(cd.what_happened) : ''}${cd.care_label ? ' · Care label: ' + esc(cd.care_label) : ''}</p>
+      <div class="fgrid"><div><label>Likely cause</label><select name="likely_cause" ${dis}><option value="">–</option>${Object.entries(CAUSE).map(([k, l]) => `<option value="${k}" ${t.likely_cause === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <label class="fl" style="margin-top:10px">Reasons <span class="note">(what in the test shows it; plain words the customer can follow)</span></label><textarea name="cause_reason" ${dis}>${esc(t.cause_reason || '')}</textarea></div>` : ''}
     <div class="card"><h2>Care recommendation</h2><div class="care">${CARE.map(([k, l]) => `<label><input type="checkbox" name="care" value="${k}" ${(t.care_codes || []).includes(k) ? 'checked' : ''} ${dis}>${l}</label>`).join('')}</div>
       <label class="fl" style="margin-top:10px">Wording on the report <span class="note">(fills from the ticks; edit as needed)</span></label><textarea name="care_text" id="ct" ${dis}>${esc(t.care_text || '')}</textarea>
       ${s.intended_care ? `<p class="note">Client's planned label: ${esc(s.intended_care)}</p>` : ''}</div>
@@ -429,6 +443,7 @@ async function testView(id) {
     ['surface', 'handle', 'delamination', 'embellishment'].forEach(k => r[k] = f.get(k) || null);
     ['colour_change', 'colour_staining', 'surface', 'handle', 'delamination', 'embellishment'].forEach(k => r[k + '_note'] = String(f.get(k + '_note') || '').trim() || null);
     r.care_codes = f.getAll('care');
+    if (claim) { r.likely_cause = f.get('likely_cause') || null; r.cause_reason = String(f.get('cause_reason') || '').trim() || null; }
     return r;
   };
   const save = async () => { const { error } = await sb.from('lab_tests').update(collect()).eq('id', id); if (error) throw error; };
@@ -436,7 +451,8 @@ async function testView(id) {
     form.onsubmit = async e => { e.preventDefault(); try { await save(); toast('Saved.'); route(); } catch (er) { fail(er); } };
     $$('[data-st]').forEach(b => b.onclick = async () => {
       try {
-        if (b.dataset.st === 'approved' && !confirm('Approve this report? It locks, and the client can see it straight away.')) return;
+        if (b.dataset.st === 'approved' && claim && (!form.likely_cause.value || !form.cause_reason.value.trim())) return fail('Fill in the likely cause and the reasons before approving a claim report.');
+        if (b.dataset.st === 'approved' && !confirm(claim ? 'Approve this claim report? It locks, shows on the cleaner\'s claim straight away, and adds the test fee to what they owe.' : 'Approve this report? It locks, and the client can see it straight away.')) return;
         await save(); const { error } = await sb.rpc('lab_set_status', { p_test: id, p_status: b.dataset.st }); if (error) throw error;
         toast(STAT[b.dataset.st][0] + '.'); route();
       } catch (er) { fail(er); }
@@ -515,7 +531,8 @@ function aiTxt(a) {
 async function reportView(id) {
   const { data: t, error } = await sb.from('lab_tests').select('*').eq('id', id).single();
   if (error) throw error;
-  const { data: s } = await sb.from('lab_samples').select('*, lab_clients(name), lab_batches(ref, season)').eq('id', t.sample_id).single();
+  const { data: s } = await sb.from('lab_samples').select('*, lab_clients(name), lab_batches(ref, season, kind)').eq('id', t.sample_id).single();
+  const claim = s.lab_batches?.kind === 'claim';
   const { data: set } = await sb.from('lab_settings').select('*').eq('org_id', t.org_id).maybeSingle();
   const photos = (await all(sb.from('lab_photos').select('*').eq('test_id', id).order('created_at'))).filter(p => ['pair', 'after', 'staining', 'detail'].includes(p.kind));
   const urls = await photoUrls(photos);
@@ -524,9 +541,9 @@ async function reportView(id) {
   const draft = t.status !== 'approved';
   app.innerHTML = `<div class="row noprint" style="justify-content:space-between;margin-bottom:12px"><a class="btn ghost" href="${isStaff() ? '#/test/' + id : '#/batch/' + s.batch_id}">Back</a><button class="btn" onclick="print()">Print / save PDF</button></div>
   <div class="rep">${draft ? `<div class="wm">DRAFT: ${STAT[t.status][0].toUpperCase()}, NOT YET APPROVED</div>` : ''}
-  <h1>FABRIC DRY CLEAN TEST REPORT</h1>
+  <h1>${claim ? 'GARMENT CLAIM TEST REPORT' : 'FABRIC DRY CLEAN TEST REPORT'}</h1>
   <table>
-    <tr><td class="k">Company</td><td class="co">${esc((s.lab_clients?.name || '').toUpperCase())}</td><td class="k">Season</td><td>${esc(s.lab_batches?.season || '')}</td></tr>
+    <tr><td class="k">Company</td><td class="co">${esc((s.lab_clients?.name || '').toUpperCase())}</td><td class="k">${claim ? 'Reference' : 'Season'}</td><td>${esc(claim ? s.lab_batches?.ref : s.lab_batches?.season || '')}</td></tr>
     <tr><td class="k">Fabric Code</td><td>${esc(s.fabric_code || '')}</td><td class="k">Report No.</td><td>${esc(s.report_no)}${t.version > 1 ? ' v' + t.version : ''}</td></tr>
     <tr><td class="k">Fabric Description</td><td>${esc([s.description, s.composition].filter(Boolean).join(', '))}</td><td class="k">Date Tested</td><td>${fmtD(t.tested_at)}</td></tr>
     <tr><td class="k">Colour</td><td>${esc(s.colour || '')}</td><td></td><td></td></tr>
@@ -545,6 +562,7 @@ async function reportView(id) {
     ${r('Surface Appearance', pf(t.surface), t.surface_note)}${r('Handle (Fabric Feel)', pf(t.handle), t.handle_note)}
     ${r('Delamination', pf(t.delamination), t.delamination_note)}${r('Embellishment Stability', pf(t.embellishment), t.embellishment_note)}
     <tr class="sec"><td colspan="3">VISUAL INSPECTION NOTES</td></tr><tr><td colspan="3" class="tall">${esc(t.visual_notes || '')}</td></tr>
+    ${claim ? `<tr class="sec"><td colspan="3">LIKELY CAUSE</td></tr><tr><td colspan="3" class="tall"><b>${esc(CAUSE[t.likely_cause] || '')}</b>${t.cause_reason ? '<br>' + esc(t.cause_reason) : ''}</td></tr>` : ''}
     <tr class="sec"><td colspan="3">CARE RECOMMENDATION</td></tr><tr><td colspan="3" class="tall">${esc(t.care_text || '')}</td></tr>
   </table>
   <table style="margin-top:-1px">
@@ -561,6 +579,8 @@ async function reportView(id) {
 async function clientsView() {
   const cl = await all(sb.from('lab_clients').select('*').eq('org_id', S.org).order('name'));
   const { data: set } = await sb.from('lab_settings').select('*').eq('org_id', S.org).maybeSingle();
+  const ch = await all(sb.from('lab_charges').select('*, lab_clients(name)').eq('org_id', S.org).order('created_at', { ascending: false }));
+  const owed = ch.filter(c => c.status === 'owed');
   app.innerHTML = head('Clients', 'Labels and retailers we test for')
     + `<div class="card"><table><thead><tr><th>Name</th><th>Contact</th><th>Email</th><th>Active</th><th></th></tr></thead><tbody>${cl.map(c => `<tr data-id="${c.id}">
       <td><input name="name" value="${esc(c.name)}"></td><td><input name="contact_name" value="${esc(c.contact_name || '')}"></td><td><input name="contact_email" value="${esc(c.contact_email || '')}"></td>
@@ -571,7 +591,17 @@ async function clientsView() {
       <div><label>Lab name</label><input name="lab_name" value="${esc(set?.lab_name || '')}" required></div><div><label>Address</label><input name="address" value="${esc(set?.address || '')}"></div>
       <div><label>Report number prefix</label><input name="prefix" value="${esc(set?.prefix || 'L')}"></div><div><label>Laboratory (on each test)</label><input name="default_laboratory" value="${esc(set?.default_laboratory || '')}"></div></div>
       <label class="fl" style="margin-top:10px">Disclaimer</label><textarea name="disclaimer">${esc(set?.disclaimer || '')}</textarea>
-      <div class="row" style="margin-top:10px"><button class="btn ghost">Save lab details</button></div></form></div>`;
+      <div class="fgrid" style="margin-top:10px"><div><label>Claim test fee, ex GST</label><input name="claim_fee_ex_gst" type="number" step="0.01" value="${set?.claim_fee_ex_gst ?? 95}"></div>
+        <div><label>Where cleaners post claim garments</label><input name="claim_address" value="${esc(set?.claim_address || '')}" placeholder="Printed on the send-in sheet"></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost">Save lab details</button></div></form></div>
+    <div class="card"><h2>Claim tests to invoice <small>${owed.length} owed, $${owed.reduce((a, c) => a + Number(c.amount_ex_gst), 0).toFixed(2)} ex GST</small></h2>
+      ${ch.length ? `<table><thead><tr><th>Date</th><th>Cleaner</th><th>Test</th><th>Ex GST</th><th>Status</th><th>Invoice</th><th></th></tr></thead><tbody>${ch.map(c => `<tr data-ch="${c.id}"><td>${fmtD(c.created_at)}</td><td>${esc(c.lab_clients?.name)}</td><td>${esc(c.description)}</td><td>$${Number(c.amount_ex_gst).toFixed(2)}</td>
+        <td><select name="status">${['owed', 'invoiced', 'waived'].map(x => `<option ${c.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td><input name="invoice_ref" value="${esc(c.invoice_ref || '')}" placeholder="e.g. INV-0001"></td><td><button class="btn sm ghost" data-chs>Save</button></td></tr>`).join('')}</tbody></table>`
+        : '<p class="note">None yet. Each claim report approved adds its fee here, to invoice once Hangr has its own company and Xero.</p>'}</div>`;
+  $$('[data-chs]').forEach(b => b.onclick = async () => {
+    const tr = b.closest('tr'); const { error } = await sb.from('lab_charges').update({ status: $('[name=status]', tr).value, invoice_ref: $('[name=invoice_ref]', tr).value.trim() || null, updated_at: new Date().toISOString() }).eq('id', tr.dataset.ch);
+    if (error) fail(error); else toast('Saved.');
+  });
   $$('[data-save]').forEach(b => b.onclick = async () => {
     const tr = b.closest('tr'), g = n => $(`[name=${n}]`, tr);
     const { error } = await sb.from('lab_clients').update({ name: g('name').value.trim(), contact_name: g('contact_name').value.trim() || null, contact_email: g('contact_email').value.trim() || null, active: g('active').checked }).eq('id', tr.dataset.id);
@@ -580,7 +610,7 @@ async function clientsView() {
   $('#ncf').onsubmit = async e => { e.preventDefault(); const { error } = await sb.from('lab_clients').insert({ org_id: S.org, name: $('#ncn').value.trim(), contact_name: $('#ncc').value.trim() || null, contact_email: $('#nce').value.trim() || null }); if (error) return fail(error); S.clients = await all(sb.from('lab_clients').select('*').eq('org_id', S.org).order('name')); route(); };
   $('#lsf').onsubmit = async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim() || null);
-    const { error } = await sb.from('lab_settings').upsert({ org_id: S.org, ...f, prefix: f.prefix || 'L' }); if (error) fail(error); else toast('Saved.');
+    const { error } = await sb.from('lab_settings').upsert({ org_id: S.org, ...f, prefix: f.prefix || 'L', claim_fee_ex_gst: Number(f.claim_fee_ex_gst) || 95 }); if (error) fail(error); else toast('Saved.');
   };
 }
 async function peopleView() {
