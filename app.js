@@ -3,7 +3,9 @@
    The publishable key below grants nothing on its own. */
 const SB_URL = 'https://pswvmkrtnantiwjoexyq.supabase.co';
 const SB_KEY = 'sb_publishable_ssdzvsceXUe5nQOIWiTUTA_Gs8QfWdL';
-const sb = supabase.createClient(SB_URL, SB_KEY);
+// One sign-in across the Hangr apps on this device (ops.hangr.au/shared/hangr.js)
+const sb = supabase.createClient(SB_URL, SB_KEY, window.HangrAuth ? { auth: { storage: HangrAuth.storage } } : {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && window.HangrAuth?.signedOut() && S.user) location.reload(); });
 const S = { user: null, me: null, org: null, role: null, client: null, lab: null, clients: [] };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -81,6 +83,7 @@ async function boot() {
   $('#hdr').hidden = false;
   $('#orgName').textContent = S.role === 'client' ? `${S.clientName} · tested by ${S.lab}` : S.lab;
   $('#who').textContent = S.user.email;
+  sb.auth.getSession().then(({ data }) => window.HangrAuth?.switcher($('#hangrApps'), 'lab', data.session?.access_token));
   window.onhashchange = route; route();
 }
 function loginView(msg) {
