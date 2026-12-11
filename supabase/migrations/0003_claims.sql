@@ -115,6 +115,8 @@ language sql stable security definer set search_path = public, app as $$
     'claim_id', b.claim_id, 'batch_id', b.id, 'ref', b.ref, 'report_no', s.report_no,
     'stage', case when t.id is not null then 'approved' when b.received_at is not null or s.received_at is not null then 'testing' else 'sent' end,
     'sent_at', b.submitted_at, 'received_at', coalesce(s.received_at, b.received_at),
+    'post_to', (select coalesce(claim_address, lab_name) from lab_settings where org_id = b.org_id),
+    'fee_ex_gst', (select claim_fee_ex_gst from lab_settings where org_id = b.org_id), 'detail', b.claim_detail,
     'report', case when t.id is null then null else jsonb_build_object(
       'approved_at', t.approved_at, 'approved_by', t.approved_by_name, 'version', t.version,
       'method', t.method, 'solvent', t.solvent, 'process', t.process, 'cycles', t.cycles,
