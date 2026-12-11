@@ -655,3 +655,129 @@ function howView() {
 }
 
 boot();
+
+// ===== Common answers =====
+// A "Common answers" drop-down under the boxes testers keep typing the same few things into.
+// A pick writes the wording into the box, where it is edited like anything else; free typing stays.
+// Hangr's lists live here and change only when David approves new wording (AIOS plan
+// plans/2026-12-11-common-answer-dropdowns.md). The Lab's own answers sit in lab_settings.quick_picks
+// (lab_0005) and only Lab admins add or remove them. Machine and laboratory also offer what this
+// lab has typed on earlier tests.
+//   mode 'one' replaces, 'many' adds after a comma, 'sentence' adds a sentence to finish on a new line.
+const QP = {
+  garment: { mode: 'many', items: ['Suit', 'Suit jacket or blazer', 'Trousers', 'Skirt', 'Dress', 'Evening or formal gown', 'Wedding gown', 'Shirt', 'Blouse', 'Knitwear or jumper', 'Coat or overcoat', 'Puffer or down jacket', 'Leather or suede jacket', 'Tie', 'School uniform', 'Work uniform', 'Doona or quilt', 'Blanket', 'Curtains', 'Cushion covers', 'Rug'] },
+  colour: { mode: 'many', items: ['Black', 'Navy', 'Charcoal', 'Grey', 'White', 'Ivory or cream', 'Beige or camel', 'Brown', 'Red', 'Pink', 'Green', 'Blue', 'Multi-coloured or print'] },
+  fabric: { mode: 'many', items: ['Wool', 'Wool blend', 'Cashmere', 'Silk', 'Linen', 'Cotton', 'Viscose or rayon', 'Acetate', 'Polyester', 'Nylon', 'Elastane blend', 'Leather', 'Suede', 'Down', 'Polyurethane (PU) coated'] },
+  careLabel: { mode: 'many', items: ['Dry clean only', 'Dry clean, perc (P)', 'Dry clean, hydrocarbon only (F)', 'Professional wet clean (W)', 'Hand wash only', 'Machine wash cold', 'Do not dry clean', 'Do not wash', 'No care label'] },
+  watch: { mode: 'many', items: ['Beading', 'Sequins', 'Bonding', 'Foil or metallic print', 'PU coating', 'Leather or suede trim', 'Pleats', 'Fusing or interfacing'] },
+  ballast: { mode: 'one', items: ['4 kg mixed polyester', '2 kg cotton', 'Garment-weight polyester load'] },
+  machine: { mode: 'one', items: [], past: 'machine' },
+  laboratory: { mode: 'one', items: [], past: 'laboratory' },
+  colour_change: { mode: 'many', items: ['No visible change', 'Slight overall fading', 'Uneven or patchy loss', 'Loss at seams and edges'] },
+  colour_staining: { mode: 'many', items: ['No staining', 'Slight staining on the white', 'Dye transfer to lining or trim'] },
+  surface: { mode: 'many', items: ['No change', 'Pilling', 'Shine', 'Fibre loss or fuzzing', 'Puckering'] },
+  handle: { mode: 'many', items: ['No change', 'Slightly harsher', 'Stiff', 'Softer or limp'] },
+  delamination: { mode: 'many', items: ['None', 'Bubbling', 'Lifting at edges', 'Fully separated'] },
+  embellishment: { mode: 'many', items: ['All secure', 'Beads loose', 'Sequins dulled or curled', 'Glue failed', 'Foil or print lifted'] },
+  visual: { mode: 'sentence', items: ['No visible change to the cleaned half', 'Slight colour loss compared with the control', 'Shrinkage visible at seams', 'Bubbling of the bonded areas', 'Trim loosened', 'Stain or residue visible before testing'] },
+  // Reasons follow the likely cause picked above them.
+  reason: { mode: 'sentence', byCause: {
+    manufacturer: ['The care label allows this process, but the fabric failed under it in our controlled test.', 'The dye is not fast to dry cleaning solvent: the colour loss in our test matches the garment.', 'The fabric shrank more than 3% in our test, beyond what the labelled process should cause.', 'The coating or bonding failed in one normal cycle, so it is not fit for the process on the label.', "The trims or beads can't take the cleaning method the label gives.", 'The care label is missing, incomplete or wrong.'],
+    cleaning: ['The same fabric came through our test unchanged under the labelled process, which points to how it was cleaned.', 'The damage is consistent with more heat (pressing or drying) than the fabric can take.', 'The damage is consistent with a harsher process than the label allows.', 'The damage is consistent with too much mechanical action in the machine.'],
+    customer: ['The damage is in areas of wear: underarms, collar and cuffs.', 'The marks are consistent with perspiration, deodorant, perfume or a spill that was there before cleaning and has since oxidised.', 'There are signs of earlier home treatment or a previous clean.', 'The fading is on exposed areas and consistent with sun or light, not cleaning.'],
+    unclear: ["The test fabric came through unchanged, but we can't recreate the garment's history.", "There wasn't enough matching fabric to test.", 'The results are borderline either way.'] } }
+};
+const QP_FIELDS = [
+  ['#af [name=description], #sf [name=description]', 'garment'], ['#af [name=colour], #sf [name=colour]', 'colour'],
+  ['#af [name=composition], #sf [name=composition]', 'fabric'], ['#af [name=intended_care], #sf [name=intended_care]', 'careLabel'],
+  ['#af [name=watch_for], #sf [name=watch_for]', 'watch'],
+  ['#tf [name=machine]', 'machine'], ['#tf [name=laboratory]', 'laboratory'], ['#tf [name=ballast]', 'ballast'],
+  ['#tf [name=colour_change_note]', 'colour_change'], ['#tf [name=colour_staining_note]', 'colour_staining'],
+  ['#tf [name=surface_note]', 'surface'], ['#tf [name=handle_note]', 'handle'], ['#tf [name=delamination_note]', 'delamination'],
+  ['#tf [name=embellishment_note]', 'embellishment'], ['#tf [name=visual_notes]', 'visual'], ['#tf [name=cause_reason]', 'reason']
+];
+function qpApply(current, pick, mode) {
+  const cur = String(current || '').trim();
+  if (!cur || mode === 'one') return pick;
+  if (cur.split(mode === 'sentence' ? /\n/ : /,\s*/).map(s => s.trim()).includes(pick)) return cur;
+  return mode === 'sentence' ? cur + '\n' + pick + ' ' : cur + ', ' + pick;
+}
+const QPS = { org: null, own: {}, past: { machine: [], laboratory: [] } };
+async function qpLoad() {
+  if (!S.org || QPS.org === S.org) return;
+  QPS.org = S.org;
+  try {
+    const { data } = await sb.from('lab_settings').select('quick_picks').eq('org_id', S.org).maybeSingle();
+    QPS.own = (data && data.quick_picks) || {};
+    if (isStaff()) {
+      const rows = await all(sb.from('lab_tests').select('machine, laboratory').eq('org_id', S.org).limit(500));
+      ['machine', 'laboratory'].forEach(k => QPS.past[k] = [...new Set(rows.map(r => (r[k] || '').trim()).filter(Boolean))].sort().slice(0, 30));
+    }
+  } catch (e) { /* the drop-downs still offer Hangr's lists */ }
+  qpRefresh();
+}
+function qpItems(key, el) {
+  const L = QP[key];
+  if (L.byCause) { const c = el.form && el.form.likely_cause ? el.form.likely_cause.value : ''; return c ? L.byCause[c] || [] : []; }
+  return L.items;
+}
+function qpSelectHtml(key, el) {
+  const L = QP[key], items = qpItems(key, el), own = (QPS.own[key] || []).filter(Boolean), past = L.past ? QPS.past[L.past] : [];
+  const edit = isAdmin();
+  const opts = a => a.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  const none = L.byCause && !items.length ? '<option value="" disabled>Pick the likely cause first</option>' : '';
+  if (!items.length && !own.length && !past.length && !edit && !none) return '';
+  return `<option value="">Common answers ▾</option>${none}`
+    + (items.length ? `<optgroup label="Hangr">${opts(items)}</optgroup>` : '')
+    + (past.length ? `<optgroup label="Used before">${opts(past)}</optgroup>` : '')
+    + (own.length ? `<optgroup label="Your lab's answers">${opts(own)}</optgroup>` : '')
+    + (edit ? `<optgroup label="Change your answers"><option value="__add">+ Save what's in the box as one of your answers</option>${own.length ? '<option value="__remove">Remove one of your answers…</option>' : ''}</optgroup>` : '');
+}
+async function qpSaveOwn(key, list) {
+  const next = { ...QPS.own, [key]: list };
+  const { data, error } = await sb.from('lab_settings').update({ quick_picks: next }).eq('org_id', S.org).select('org_id');
+  if (error) return fail(error);
+  if (!data || !data.length) return fail('Fill in the lab settings (Settings) once before saving your own answers.');
+  QPS.own = next; qpRefresh(); toast('Saved.');
+}
+function qpEnhance() {
+  QP_FIELDS.forEach(([sel, key]) => $$(sel).forEach(el => {
+    if (el.dataset.qpDone) return;
+    el.dataset.qpDone = '1';
+    const s = document.createElement('select');
+    s.className = 'qp-select'; s.setAttribute('aria-label', 'Common answers');
+    const fill = () => { s.innerHTML = qpSelectHtml(key, el); s.hidden = !s.innerHTML || el.disabled; };
+    fill();
+    if (el.parentElement.classList.contains('rate')) { const w = document.createElement('div'); el.replaceWith(w); w.append(el); }
+    el.insertAdjacentElement('afterend', s);
+    if (QP[key].byCause && el.form && el.form.likely_cause) el.form.likely_cause.addEventListener('change', fill);
+    s.addEventListener('change', async () => {
+      const v = s.value; s.value = '';
+      if (!v) return;
+      if (v === '__add') {
+        const t = String(el.value || '').trim().replace(/\s+/g, ' ').slice(0, 300);
+        if (!t) return toast('Type the answer in the box first, then save it from here.', true);
+        const own = QPS.own[key] || [];
+        if (own.includes(t) || qpItems(key, el).includes(t)) return toast('That one is already in the list.');
+        return qpSaveOwn(key, own.concat(t));
+      }
+      if (v === '__remove') {
+        const own = QPS.own[key] || [];
+        const pick = prompt('Which of your answers should go? Type its number:\n\n' + own.map((x, i) => `${i + 1}. ${x}`).join('\n'));
+        const i = Number(pick) - 1;
+        if (pick == null || !(i >= 0 && i < own.length)) return;
+        return qpSaveOwn(key, own.filter((x, j) => j !== i));
+      }
+      el.value = qpApply(el.value, v, QP[key].mode);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    });
+  }));
+}
+function qpRefresh() {
+  $$('.qp-select').forEach(s => s.remove());
+  $$('[data-qp-done]').forEach(el => { delete el.dataset.qpDone; });
+  qpEnhance();
+}
+new MutationObserver(() => { if (!qpEnhance.q) { qpEnhance.q = true; requestAnimationFrame(() => { qpEnhance.q = false; qpLoad(); qpEnhance(); }); } })
+  .observe(app, { childList: true, subtree: true });

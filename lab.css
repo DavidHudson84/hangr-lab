@@ -52,3 +52,6 @@ textarea{width:100%;min-height:70px;resize:vertical}
   .ph.keep{display:none!important}
 }
 @media (max-width:760px){.rate{grid-template-columns:1fr 110px}.rate input{grid-column:1/-1}.labels{grid-template-columns:1fr 1fr}}
+.qp-select{display:block;width:auto!important;max-width:100%;margin-top:3px;padding:1px 0!important;border:0!important;background:transparent none!important;box-shadow:none!important;-webkit-appearance:none;appearance:none;color:var(--mute);font-size:12px;cursor:pointer}
+.qp-select:hover,.qp-select:focus{color:var(--ink);outline:none;text-decoration:underline}
+.qp-select option,.qp-select optgroup{color:var(--ink);background:#fff}

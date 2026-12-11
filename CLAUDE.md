@@ -30,3 +30,9 @@ emails or prices here.
   Claim tests carry `likely_cause` (manufacturer, cleaning, customer, unclear) and `cause_reason`, both required to
   approve. First approval adds the fee from `lab_settings.claim_fee_ex_gst` (default $95 ex GST) to `lab_charges`
   as owed; Clients shows the list. Nothing is invoiced from here (waits for Hangr's own company and Xero).
+- Common answers (lab_0005, 11 Dec 2026): a "Common answers" drop-down under the fabric fields (description, colour,
+  composition, care label, watch for), machine, laboratory, ballast, each rating's comment, visual notes and the claim
+  Reasons (which follow the likely cause picked). A pick writes into the box; free typing stays. Hangr's lists are `QP`
+  at the bottom of `app.js` and change only when David approves wording (AIOS `plans/2026-12-11-common-answer-dropdowns.md`).
+  The lab's own answers are `lab_settings.quick_picks` (`{ list: [text] }`), added and removed by admins from the drop-down;
+  machine and laboratory also offer what this lab typed on earlier tests. The Consultant has the same lists for its forms.
