@@ -253,7 +253,7 @@ async function batchView(id) {
       <div class="row" style="margin-top:12px"><button class="btn">Add fabric</button></div></form></div>
       <div class="card"><h2>Or paste a list <small>copy rows from Excel: ${FAB_COLS.map(c => c[1]).join(', ')}, in that order</small></h2>
       <textarea id="paste" rows="5" placeholder="One fabric per row, columns separated by tabs (straight from Excel)"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn ghost" id="pasteGo">Add these fabrics</button><span class="note">Each gets hydrocarbon, normal process. Change on the fabric's page.</span></div></div>` : ''}`;
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="pasteGo">Add these fabrics</button><span class="note">Each gets hydrocarbon, normal process. For any other test, add that fabric on its own with the form above and tick the tests wanted.</span></div></div>` : ''}`;
   $$('[data-del]').forEach(x => x.onclick = async () => { if (!confirm('Remove this fabric from the batch?')) return; const { error } = await sb.from('lab_samples').delete().eq('id', x.dataset.del); if (error) return fail(error); route(); });
   if ($('#recv')) $('#recv').onclick = async () => {
     const now = new Date().toISOString();
@@ -543,14 +543,14 @@ async function reportView(id) {
   const draft = t.status !== 'approved';
   app.innerHTML = `<div class="row noprint" style="justify-content:space-between;margin-bottom:12px"><a class="btn ghost" href="${isStaff() ? '#/test/' + id : '#/batch/' + s.batch_id}">Back</a><button class="btn" onclick="print()">Print / save PDF</button></div>
   <div class="rep">${draft ? `<div class="wm">DRAFT: ${STAT[t.status][0].toUpperCase()}, NOT YET APPROVED</div>` : ''}
-  <h1>${claim ? 'GARMENT CLAIM TEST REPORT' : 'FABRIC DRY CLEAN TEST REPORT'}</h1>
+  <h1>${claim ? 'GARMENT CLAIM TEST REPORT' : t.solvent === 'W' ? 'FABRIC WET CLEAN TEST REPORT' : 'FABRIC DRY CLEAN TEST REPORT'}</h1>
   <table>
     <tr><td class="k">Company</td><td class="co">${esc((s.lab_clients?.name || '').toUpperCase())}</td><td class="k">${claim ? 'Reference' : 'Season'}</td><td>${esc(claim ? s.lab_batches?.ref : s.lab_batches?.season || '')}</td></tr>
     <tr><td class="k">Fabric Code</td><td>${esc(s.fabric_code || '')}</td><td class="k">Report No.</td><td>${esc(s.report_no)}${t.version > 1 ? ' v' + t.version : ''}</td></tr>
     <tr><td class="k">Fabric Description</td><td>${esc([s.description, s.composition].filter(Boolean).join(', '))}</td><td class="k">Date Tested</td><td>${fmtD(t.tested_at)}</td></tr>
     <tr><td class="k">Colour</td><td>${esc(s.colour || '')}</td><td></td><td></td></tr>
     <tr class="sec"><td colspan="4">TEST DETAILS</td></tr>
-    <tr><td class="k">Test Method</td><td colspan="3">${esc(t.method)}</td></tr>
+    <tr><td class="k">Test Method</td><td colspan="3">${t.solvent === 'W' ? 'Professional Wet Clean' : 'Professional Dry Clean'}</td></tr>
     <tr><td class="k">Solvent</td><td colspan="3">${esc(SOLV[t.solvent])}</td></tr>
     <tr><td class="k">Process</td><td colspan="3">${t.process === 'mild' ? 'Mild' : 'Normal'}</td></tr>
     <tr><td class="k">Number of Cycles</td><td colspan="3">${t.cycles}</td></tr>
@@ -739,7 +739,7 @@ async function qpSaveOwn(key, list) {
   const next = { ...QPS.own, [key]: list };
   const { data, error } = await sb.from('lab_settings').update({ quick_picks: next }).eq('org_id', S.org).select('org_id');
   if (error) return fail(error);
-  if (!data || !data.length) return fail('Fill in the lab settings (Settings) once before saving your own answers.');
+  if (!data || !data.length) return fail('Fill in Clients > Our lab details and save them once before saving your own answers.');
   QPS.own = next; qpRefresh(); toast('Saved.');
 }
 function qpEnhance() {
