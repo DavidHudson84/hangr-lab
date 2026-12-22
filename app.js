@@ -86,6 +86,12 @@ async function boot() {
   $('#who').textContent = S.user.email;
   sb.auth.getSession().then(({ data }) => window.HangrAuth?.switcher($('#hangrApps'), 'lab', data.session?.access_token));
   window.onhashchange = route; route();
+  staffMessages();
+}
+// staff announcements, full screen after sign-in (ops.hangr.au/shared/messages.js); brands' logins never get any
+function staffMessages() {
+  const m = { app: 'lab', token: async () => (await sb.auth.getSession()).data.session?.access_token };
+  window.HangrMessages ? HangrMessages.check(m) : (window.HangrMessagesPending = m);
 }
 function loginView(msg) {
   $('#hdr').hidden = true;
